@@ -30,12 +30,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>大模型榜单（2026年12月20日）</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{
+  color-scheme:light dark;
   --court:#1d4f91; --court-2:#2c6bbd; --kitchen:#2f7d5b; --ball:#d9e021; --ball-ink:#5b5e00;
   --bg:#eef2f7; --panel:#ffffff; --ink:#15202e; --muted:#5a6778; --line:#d5dde8; --warn:#b3412c;
   --cell0:#f3f6fa;
@@ -172,6 +174,10 @@ nav.tabs button{white-space:nowrap;flex:0 0 auto}
 .exnote a{color:var(--court-2)}
 
 tr.dom{opacity:.62}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) tr.dom{opacity:.75}}
+:root[data-theme="dark"] tr.dom{opacity:.75}
+/* 黄底一律深色字（浅色/深色模式都一样） */
+.eff.best .s,.eff.best .s span,.new,#capTable td.csc .score,#capTable td.eff.best,#capTable td.eff.best *,#capTable td.eff.best::before{color:#1b1d00!important}
 .fold>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:baseline}
 .fold>summary::-webkit-details-marker{display:none}
 .fold>summary::after{content:"展开";margin-left:auto;flex:none;font-size:13px;font-weight:700;color:var(--court-2)}
