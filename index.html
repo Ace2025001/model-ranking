@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!--
+=== 给任何 AI 的维护说明（更新本页时先读这里）===
+本页是单个自包含 HTML 文件，所有数据都写在下方 <script> 里，无需后端。
+
+一、数据从哪里取（只用 Artificial Analysis，简称 AA；不用浏览器，直接抓网页）
+  1. 总榜（每个模型只显示最高档）：https://artificialanalysis.ai/leaderboards/models
+  2. 三大厂商全部档位（分数、单任务成本、单任务耗时、首个答案延迟）：
+     https://artificialanalysis.ai/zh/providers/anthropic
+     https://artificialanalysis.ai/zh/providers/openai
+     https://artificialanalysis.ai/zh/providers/google
+  3. 再搜索一次“近几天新发布的大模型”，确认有没有新模型；AA 没给分的只写进“说明”页的新模型动态表，标“未收录”。
+
+二、要改的地方
+  1. 数组 const M=[ ... ]：每行格式
+     ["模型名","厂商",是否开源权重(1/0),"cn"(中国)或"","",{档位:[分数,单任务成本美元,单任务耗时分钟,首答延迟秒]}]
+     档位键只能是 nr(无推理) minimal low medium high xhigh max one(单一配置)。
+     AA 未测但厂商提供的档位写 ["未测",null,null,null]；没有的数据写 null。
+     AA 有分数但没给单任务成本的档，可按 AA 给的输出 token 量，对同模型有实测成本的档等比例折算，数组第 5 项写 "est"（页面显示“估算”；估算行会被淘汰，但不淘汰别的配置），并在“口径”里写明。
+     忽略 Fast / Flex / Ultrafast 等服务等级行和 AI Studio / Vertex 重复行（取 AI Studio）。
+  2. 不在 AA 总榜上的模型删掉；新出现的有分数模型按分数插入。
+  3. 文字：页首日期、<title>、页脚日期；“本期变化”段落（旧的改成“上期变化”，只保留一段上期）；
+     能力榜下方“中国 vs 国际”段；PICKS 对象里各厂商推荐文字中的分数和价格；“说明”页的新模型动态表。
+  4. 性价比（帕累托支配）由脚本自动计算，不需要手改。
+三、规则：只用简体中文；不编造数字；AA 没有的数据写“未测”或“—”；被支配的配置也要保留并标注。
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>大模型榜单（2026年12月20日）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --court:#1d4f91; --court-2:#2c6bbd; --kitchen:#2f7d5b; --ball:#d9e021; --ball-ink:#5b5e00;
+  --bg:#eef2f7; --panel:#ffffff; --ink:#15202e; --muted:#5a6778; --line:#d5dde8; --warn:#b3412c;
+  --cell0:#f3f6fa;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --court:#1a3f73; --court-2:#5b93dd; --kitchen:#5cc095; --ball:#d9e021; --ball-ink:#e4ea6a;
+    --bg:#0f1622; --panel:#172131; --ink:#e7edf5; --muted:#9aa8ba; --line:#2a384d; --warn:#ef8a74; --cell0:#1d2a3d;
+  }
+}
+:root[data-theme="dark"]{
+  --court:#1a3f73; --court-2:#5b93dd; --kitchen:#5cc095; --ball:#d9e021; --ball-ink:#e4ea6a;
+  --bg:#0f1622; --panel:#172131; --ink:#e7edf5; --muted:#9aa8ba; --line:#2a384d; --warn:#ef8a74; --cell0:#1d2a3d;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.num{font-family:"Barlow Condensed","DIN Alternate","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--court);color:#fff;position:relative;overflow:hidden}
+header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(90deg,#fff 0 40px,transparent 40px 56px);opacity:.5}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.hero{padding:34px 0 30px;display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end}
+.hero h1{margin:0;font-weight:900;font-size:clamp(28px,5vw,46px);line-height:1.1;letter-spacing:.01em}
+.hero p{margin:10px 0 0;max-width:62ch;color:#dbe6f5}
+.champ{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.35);padding:12px 18px;text-align:right;min-width:220px}
+.champ .big{font-size:56px;line-height:1;color:var(--ball);font-weight:700}
+.champ small{display:block;color:#dbe6f5}
+nav.tabs{display:flex;gap:4px;margin-top:6px;position:relative;z-index:1}
+nav.tabs button{font:inherit;font-weight:700;border:0;padding:12px 20px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer}
+nav.tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink)}
+nav.tabs button:focus-visible,.chips button:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+main{padding:26px 0 60px}
+section[hidden]{display:none}
+h2{font-size:22px;margin:0 0 6px;font-weight:900}
+h3{font-size:17px;margin:28px 0 8px;font-weight:700}
+.lead{color:var(--muted);margin:0 0 16px;max-width:78ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.chips button{font:inherit;font-size:14px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 14px;cursor:pointer;border-radius:999px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+thead th{font-size:13px;color:var(--muted);font-weight:500;background:var(--cell0);position:sticky;top:0}
+td.rank{width:44px;font-size:24px;font-weight:700;color:var(--court-2);text-align:center}
+.mname{font-weight:700}
+.maker{font-size:12.5px;color:var(--muted)}
+.tag{display:inline-block;font-size:11.5px;padding:0 6px;margin-left:6px;border:1px solid var(--kitchen);color:var(--kitchen);border-radius:3px;vertical-align:1px}
+td.eff{text-align:center;min-width:74px}
+.eff .s{font-size:21px;font-weight:600;line-height:1}
+.eff .c{font-size:11.5px;color:var(--muted)}
+.eff.best .s{background:var(--ball);color:#1b1d00;padding:1px 6px}
+.eff.na{color:var(--line)}
+.bar{height:8px;background:var(--cell0);min-width:120px}
+.bar i{display:block;height:100%;background:var(--court-2)}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.tier{margin-top:26px}
+.tier-head{display:flex;align-items:baseline;gap:12px;border-left:6px solid var(--court-2);padding-left:10px;margin-bottom:8px}
+.tier-head h3{margin:0}
+.tier-head span{color:var(--muted);font-size:14px}
+.x{font-size:22px;font-weight:700;color:var(--kitchen)}
+.star{color:var(--ball-ink);font-weight:900}
+.avoid td .x{color:var(--warn)}
+.pickgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0;border:1px solid var(--line);background:var(--panel)}
+.pick{padding:16px 18px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pick b{display:block;font-size:16px;margin-bottom:4px}
+.pick p{margin:0;color:var(--muted);font-size:14px}
+.src a{color:var(--court-2)}
+.src li{margin:4px 0}
+ul.plain{padding-left:1.2em;max-width:80ch}
+footer{color:var(--muted);font-size:13px;padding:20px 0 40px;border-top:1px solid var(--line)}
+@media (max-width:720px){.hero{grid-template-columns:1fr}.champ{text-align:left}nav.tabs button{padding:10px 12px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.new{display:inline-block;font-size:11px;padding:0 6px;margin-left:6px;background:var(--ball);color:#1b1d00;border-radius:3px;vertical-align:1px;font-weight:700}
+.warn{display:inline-block;font-size:11px;padding:0 6px;margin-left:6px;border:1px solid var(--warn);color:var(--warn);border-radius:3px;vertical-align:1px}
+.callout{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--ball);padding:12px 18px;margin:0 0 18px;max-width:960px}
+.callout p{margin:4px 0}
+.up{color:var(--kitchen);font-weight:700}.down{color:var(--warn);font-weight:700}
+.chg td{vertical-align:top}
+nav.tabs{overflow-x:auto;scrollbar-width:none}
+nav.tabs button{white-space:nowrap;flex:0 0 auto}
+.sel{font:inherit;font-size:14px;padding:4px 10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.score{font-size:20px;font-weight:700}
+
+.c2{font-size:11.5px;color:var(--muted);white-space:nowrap}
+nav.tabs{overflow-x:auto;scrollbar-width:none}
+nav.tabs button{white-space:nowrap;flex:0 0 auto}
+
+
+.viewbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 6px}
+.viewbar .lab{font-size:13px;color:var(--muted)}
+@media (max-width:720px){
+ .wrap{padding:0 12px}
+ .hero{padding:20px 0 18px;gap:12px}
+ .hero p{font-size:13.5px;line-height:1.55}
+ .champ{padding:8px 12px;min-width:0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+ .champ .big{font-size:36px}
+ main{padding:16px 0 40px}
+ h2{font-size:19px}
+ .callout{padding:10px 12px;font-size:13.5px;line-height:1.6}
+ .lead,.note{font-size:13.5px}
+ .chips{gap:5px}
+ .chips button{font-size:13px;padding:4px 11px}
+ .pick{border-right:0}
+ .mlist{grid-template-columns:1fr 1fr}
+ .mlist label{font-size:13px}
+ .scroll{background:transparent;border:0;overflow:visible}
+ .scroll table{min-width:0!important;width:100%}
+ .scroll thead{display:none}
+ .scroll tbody,.scroll tr,.scroll td{display:block}
+ .scroll tr{background:var(--panel);border:1px solid var(--line);margin:0 0 10px;padding:10px 12px}
+ .scroll td{border:0;padding:2px 0}
+ #capTable tr,#valTable tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+ #capTable td.rank,#valTable td.rank{width:auto;min-width:26px;font-size:18px;padding:0;text-align:left}
+ #capTable td:nth-child(2),#valTable td:nth-child(2){flex:1 1 0;min-width:0}
+ #capTable td:nth-child(3),#valTable td:nth-child(3){flex:0 0 auto}
+ #capTable .bar{display:none}
+ #capTable td.eff{flex:0 0 calc(33.33% - 4px);min-width:0;border:1px solid var(--line);padding:4px 2px;text-align:center}
+ #capTable td.eff.na{display:none}
+ .eff .s{font-size:18px}
+ #capTable td.eff::before,#valTable td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);line-height:1.3}
+ #valTable td[data-l]{flex:0 0 calc(33.33% - 4px);min-width:0;font-size:15px}
+ #valTable td.vs{flex:0 0 auto}
+ #valTable td.vi{flex:1 1 100%;font-size:13px;line-height:1.5}
+}
+.pickbox{background:var(--panel);border:1px solid var(--line);padding:8px 14px;margin:0 0 14px}
+.pickbox summary{cursor:pointer;font-weight:700}
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;padding-bottom:6px}
+.mlist label{display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}
+.exnote{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--warn);padding:8px 14px;margin:0 0 14px;font-size:14px}
+.exnote a{color:var(--court-2)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>大模型榜单</h1>
+        <p>数据抓取于 2026‑12‑20，来源为 Artificial Analysis（AA，第三方统一评测）。两张榜：能力榜、性价比榜；每张榜顶部可以选“全部”，或只看某一家厂商。</p>
+      </div>
+      <div class="champ">
+        <small>AA 智能指数最高分</small>
+        <div class="big num">62</div>
+        <small>Claude Fable 5.2 · max</small>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="cap">能力榜</button>
+      <button role="tab" aria-selected="false" data-tab="val">性价比榜</button>
+      <button role="tab" aria-selected="false" data-tab="about">说明</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="cap">
+    <div class="callout">
+      <p><b>本期变化（12 月 19 日 → 20 日）：</b>AA 总榜仍是 41 个模型，分数和单任务成本都没变；上期移出的 42 个模型（Gemini 4 Argon、Gemma 4 全系、DeepSeek V4 Pro 0813 等）AA 还没补 v5.1 分，本期没有加回。AA 给出了 <b>Gemini Helium</b> 其余四档的实测成本，替换了上期的估算：high $2.28（估算 $2.22）、medium $0.91（$1.01）、low $0.21（$0.32）、minimal $0.15（$0.25）。在 Google 自家里，Helium medium（40 分 $0.91）现在支配 Gemini 4 Neon low（39 分 $1.02），Helium low 支配 Hydrogen low；全市场前沿不变。Meta Muse Glimmer 1.5 确认是 12 月 18 日发布的开源模型（Apache 2.0），已补开源标签。首个答案延迟按 AA 最新值小幅更新。Gemini 3.8 Flash、Gemini 4 Argon 仍无 v5.1 分；12 月 19–20 日没有新的大语言模型发布，截至 12 月 19 日晚的发布追踪里仍没有 DeepSeek V4.1 Pro、Grok 4.8。</p>
+      <p><b>页面更新（12 月 21 日）：</b>性价比榜新增“自选模型”：取消勾选用不了的模型，前沿和支配关系只在剩下的模型里重算，可配合厂商筛选用（例如只看 Gemini 4 Hydrogen 和 Gemini Helium）；手机等窄屏下两张榜改成卡片显示，不用左右滑。数据没有变。</p>
+      <p><b>上期变化（12 月 17 日 → 19 日）：</b>AA 12 月 19 日把智能指数从 v5.0.2 升到 <b>v5.1</b>：用 FrontierPhysics 换掉 CritPt v2，升级 AutomationBench 和 GDP.pdf，权重不变。各模型分数平均降约 3 分，单任务成本也普遍上涨（多数约 10–30%），<b>不能和上期数字直接比</b>。榜首仍是 Claude Fable 5.2 max（62 分，$32.63），GPT‑6.3 Astra max（61 分，$8.06）紧随，成本约为其 1/4；Gemini 4 Neon xhigh 59 分。AA 目前只给 41 个模型出了 v5.1 分数，本页按维护规则只保留这 41 个，Gemini 4 Argon、Gemma 4 全系、DeepSeek V4 Pro 0813 等 42 个暂移出，AA 重测后再加回。新上榜：Google 12 月 18 日发布的 <b>Gemini Helium</b>（取代 Hydrogen、同价，xhigh 55 分、$3.80，Gemini 4 Carbon high 被它支配；minimal 到 high 四档的成本为按输出量估算）；Mistral 12 月 17 日发布的开源 Mistral 5 Flash（37 分，$0.99）和 Mistral 5 Nano（33 分，$0.56）；Meta Muse Glimmer 1.5（31 分，AA 暂无成本）。Gemini 3.8 Flash 仍没进总榜；截至 12 月 18 日的新闻汇总里仍没有 DeepSeek V4.1 Pro、Grok 4.8。</p>
+      <p><b>口径提醒：</b>AA 智能指数 12 月 19 日起为 v5.1 版，不能和 v5.0 及更早的数据直接比较。每百万 token 价格：Gemini 4 Carbon $4 / $20，Neon $3 / $15，Helium $1.50 / $7.50。</p>
+    </div>
+    <h2>能力榜</h2>
+    <p class="lead">按最高档得分排序，黄色格为该模型最强档。每格：智能指数 / 单任务成本 / 首个答案延迟（发出请求到开始输出答案的时间，含思考）。“未测”= 厂商提供该档但 AA 尚未测试；“—”= 无该档或无数据。</p>
+    <div class="chips" id="capVendor"></div>
+    <div class="scroll"><table id="capTable" style="min-width:980px"></table></div>
+    <div class="callout" id="capNote" style="margin-top:16px">
+      <p><b>中国 vs 国际：</b>中国最强是 Kimi K3.1 Pro（43 分，$4.59，开源权重）和 MiniMax‑M4（43 分，只要 $1.91），比榜首 Claude Fable 5.2 max（62 分）低 19 分；之后是 Qwen4 Max 39 分、DeepSeek V4.1 Flash 1214 38 分（开源权重，$0.97）、GLM‑5.4 37 分、Step 5 36 分。按 v5.1，40 分以上的中国模型只有两个，而国际厂商 50 分以上的配置有二十多个。便宜档里小米 MiMo‑V2.6‑Pro（27 分，$0.32）、腾讯 Hy4 Flash（22 分，$0.068）可用；Meta Muse Ember 1.1（37 分，$0.088）只比 DeepSeek 1214 低 1 分，成本不到其 1/10。开源的蚂蚁 Ling 3.2 Flash（29 分，$1.05）、Qwen4 35B A3B（24 分，$0.71）可本地部署。</p>
+    </div>
+  </section>
+
+  <section id="val" hidden>
+    <h2>性价比榜</h2>
+    <div class="callout">
+      <p><b>怎么算：</b>如果存在另一个配置分数不低于它、成本也不高于它，它就被“支配”，不值得选；剩下的构成“前沿”。成本是 AA 实测的按量计费 API 单任务成本。<b>只适用于较难的任务；</b>简单任务上各模型分数趋同，单价和速度更重要。订阅用户的额度换算各家未公开，只能作相对参考。AA 12 月 19 日升级到 v5.1 后，各模型单任务成本普遍上涨（多数约 10–30%），和上期数字不可直接比。</p>
+    </div>
+    <div class="chips" id="valVendor"></div>
+    <div class="chips"><button id="valHide" aria-pressed="false">隐藏被支配的配置</button></div>
+    <details class="pickbox" id="valPickBox"><summary>自选模型（<span id="valPickCount">全部</span>）</summary>
+      <p class="note" style="margin:6px 0">取消勾选你用不了的模型，前沿和“更优替代”只在勾选的模型里重新算。选择会记在这台设备上。</p>
+      <div class="chips" style="margin:6px 0 8px"><button id="valAll">全选</button><button id="valNone">全不选</button></div>
+      <div class="mlist" id="valModels"></div>
+    </details>
+    <div class="exnote" id="valExclNote" style="display:none"></div>
+    <div class="scroll"><table id="valTable" style="min-width:900px"></table></div>
+    <div class="pickgrid" id="valPicks" style="margin-top:14px"></div>
+    <p class="note" id="valNote">“每多 1 分的边际成本”= 与上一个前沿配置相比，成本增量 ÷ 分数增量。数值突然变大的位置就是拐点：GPT‑6.2 Sol 各档之间每多 1 分只要几美分；从 GPT‑6.3 Astra max（61 分，$8.06）到 Fable 5.2 max（62 分，$32.63），最后 1 分要多花约 $25。</p>
+  </section>
+
+  <section id="about" hidden>
+    <h2>说明</h2>
+    <h3 style="margin-top:8px">新模型动态（截至 2026‑12‑20）</h3>
+    <p class="lead">只有“已发布且 AA 有数据”的模型才进榜。传闻和泄露不进榜。</p>
+    <div class="scroll"><table style="min-width:820px"><thead><tr><th>模型</th><th>厂商</th><th>状态</th><th>本页是否收录</th></tr></thead><tbody>
+      <tr><td class="mname">Gemini Helium</td><td>Google</td><td>12 月 18 日发布，取代一个月前的 Gemini 4 Hydrogen，价格相同（每百万 token $1.50 / $7.50）；Gemini 应用、AI Studio、Gemini API、Antigravity 可用；名字去掉了“4”</td><td><span class="tag">已收录</span> 21 / 25 / 40 / 50 / 55（12 月 20 日起五档都有 AA 实测成本）</td></tr>
+      <tr><td class="mname">Mistral 5 Flash / Mistral 5 Nano</td><td>Mistral</td><td>12 月 17 日发布（预览版），开源权重</td><td><span class="tag">已收录</span> 37 分 $0.99 / 33 分 $0.56</td></tr>
+      <tr><td class="mname">Muse Glimmer 1.5</td><td>Meta</td><td>12 月 18 日发布，开源权重（Apache 2.0）；价格本期未核实</td><td><span class="tag">已收录</span> xhigh 31 分（AA 暂无成本）</td></tr>
+      <tr><td class="mname">DeepSeek V4.1‑Flash‑1214</td><td>DeepSeek</td><td>12 月 14 日发布，开源权重（Hugging Face、ModelScope）；主打智能体、长任务、并行工具调用和电脑操作，API 调用方式不变</td><td><span class="tag">已收录</span> max 38 分，$0.97（v5.1）</td></tr>
+      <tr><td class="mname">Gemma 4 12B</td><td>Google</td><td>6 月 3 日发布，开源权重（Apache 2.0）；AA 12 月 17 日前新评测</td><td>v5.1 尚未重测，暂移出</td></tr>
+      <tr><td class="mname">Gemini 3.8 Flash</td><td>Google</td><td>v5.0 时 AA Google 厂商页有成绩（high 31 分）；v5.1 下暂无分数，也没进 AA 总榜</td><td>未收录（等 AA 收录）</td></tr>
+      <tr><td class="mname">GPT‑6.3 Astra</td><td>OpenAI</td><td>12 月 11 日发布，取代 GPT‑6.2 Astra；ChatGPT（Plus 及以上）、Codex 和 API 可用，单价与 6.2 相同（$8 / $40）；官方称 ChatGPT Plus / Pro / Business 的用量是 6.2 Astra 的 3 倍</td><td><span class="tag">已收录</span> 39 / 54 / 58 / 59 / 61</td></tr>
+      <tr><td class="mname">GPT‑6.2 Sol（Astra 已更替）</td><td>OpenAI</td><td>11 月 17 日发布，ChatGPT Work、Codex 和 API 可用</td><td>Astra 已被 6.3 取代、从 AA 当前榜移除；<span class="tag">已收录</span> Sol 36 / 48 / 51 / 52 / 54</td></tr>
+      <tr><td class="mname">Qwen4 Max</td><td>阿里</td><td>11 月 16 日正式发布，权重未公开（官方称会发布 Qwen4 开放权重版）</td><td><span class="tag">已收录</span> 39 分</td></tr>
+      <tr><td class="mname">Tencent Hy4 Flash</td><td>腾讯</td><td>11 月 16 日发布；224B 总参数、12B 激活；API 价 $0.07 / $0.28 每百万 token，极便宜；官方称将开源，权重尚未发布</td><td><span class="tag">已收录</span> 22 分，$0.068</td></tr>
+      <tr><td class="mname">GLM‑5.4</td><td>智谱 Z.ai</td><td>11 月 23 日先向 GLM Coding Plan 订阅用户开放，12 月 2 日开放 API</td><td><span class="tag">已收录</span> max 37 分，$6.62</td></tr>
+      <tr><td class="mname">DeepSeek V4.1 Pro</td><td>DeepSeek</td><td><span class="warn">未发布</span> 官方只在 9 月说过“直到 V4.1‑Pro 上线”，无日期；官方新闻页最新一条是 12 月 14 日的 V4.1‑Flash‑1214，仍无 V4.1 Pro（12 月 15 日核查官方新闻页；12 月 16 日、18 日的新闻汇总和 12 月 19 日晚的发布追踪也没有）</td><td>—</td></tr>
+      <tr><td class="mname">Gemini 4 Neon</td><td>Google</td><td>11 月 18 日发布；Gemini 应用（AI Pro / Ultra）和 Antigravity 可用，在应用里取代 Argon；API 价 $3 / $15</td><td><span class="tag">已收录</span> 39 / 51 / 57 / 59</td></tr>
+      <tr><td class="mname">Gemini 4 Hydrogen</td><td>Google</td><td>11 月 12 日发布；12 月 18 日被 Gemini Helium 取代</td><td><span class="tag">已收录</span> 22 / 36 / 47 / 50</td></tr>
+      <tr><td class="mname">Gemini 4 Carbon</td><td>Google</td><td>11 月 10 日全面开放（此前只给网络安全防御者）；引入价 $2 / $10 至 11 月 30 日，之后 $4 / $20</td><td><span class="tag">已收录</span> 50 / 53 / 55</td></tr>
+      <tr><td class="mname">Claude Fable 5.2</td><td>Anthropic</td><td>11 月 9 日发布</td><td><span class="tag">已收录</span> 51 / 54 / 58 / 59 / 62</td></tr>
+      <tr><td class="mname">Claude Mythos 5.2</td><td>Anthropic</td><td>只开放给经审核的机构</td><td>未收录（AA 无数据）</td></tr>
+      <tr><td class="mname">Muse Ember 1.1</td><td>Meta</td><td>12 月 8 日发布，取代 1.0；免费期原定太平洋时间 12 月 15 日 23:59 结束，之后每百万 token $0.07 / $0.35（v5.1 单任务成本 $0.088）；只通过 API 提供，未开源权重</td><td><span class="tag">已收录</span> 37 分，$0.088</td></tr>
+      <tr><td class="mname">Ling 3.2 Flash</td><td>蚂蚁 InclusionAI</td><td>11 月 5 日上线 API，12 月 7 日开源权重（MIT 许可，560B 总参数 / 25B 激活）</td><td><span class="tag">已收录</span> 29 分，$1.05</td></tr>
+      <tr><td class="mname">Solar Mini 4.5</td><td>Upstage（韩国）</td><td>12 月 3 日正式版；34B 总参数 / 3B 激活，单卡 A100 可跑</td><td><span class="tag">已收录</span> 23 分，$1.16</td></tr>
+      <tr><td class="mname">Kimi K3.1 Pro / Tencent Hy4</td><td>月之暗面 / 腾讯</td><td>已发布</td><td><span class="tag">已收录</span></td></tr>
+      <tr><td class="mname">GPT‑6 Cyber、Astra for Law 6.2</td><td>OpenAI</td><td>需申请 / AA 列出但无分数</td><td>未收录</td></tr>
+      <tr><td class="mname">Grok 4.8</td><td>SpaceXAI</td><td>马斯克 11 月 10 日称预训练完成；开发者文档 12 月 14 日的最新说明里仍无 Grok 4.8，最新仍是 Grok 4.7；12 月 18 日的新闻汇总和 12 月 19 日晚的发布追踪也没有</td><td>—</td></tr>
+      <tr><td class="mname">GLM‑5.4 / 5.5</td><td>智谱</td><td>智谱开发者文档无此页面</td><td>—</td></tr>
+      <tr><td class="mname">已移出榜单</td><td>—</td><td>GPT‑6 Astra、GPT‑6.1 Sol、Claude Fable 5.1、Qwen3.8 Max (0902)、Inkling Small 已不在 AA“当前模型”列表；12 月 19 日 AA 升到 v5.1 后尚未重测的 42 个模型（Gemini 4 Argon、Gemini 3.5 Flash‑Lite、Gemma 4 全系、DeepSeek V4 Pro 0813、MiniMax‑M3.1‑Flash、Qwen3.8‑Flash‑Next、MiMo‑V2.6‑Flash、Muse Spark Open、gpt‑oss‑120b、K2 Horizon 系列等）</td><td>已从两张榜移除（重测后再加回）</td></tr>
+    </tbody></table></div>
+    <h3>口径</h3>
+    <ul class="plain">
+      <li><b>数据来源：</b>AA 总榜每个模型只显示最强一档，所以 OpenAI、Anthropic、Google 各档位数据取自 AA 的这三家服务商页（官方接入点，2026‑12‑20，v5.1）；其他厂商只列 AA 总榜上的最强档（2026‑12‑20），v5.0 时期留下的非最强档和单任务耗时因口径不同已删除。</li>
+      <li><b>估算成本：</b>AA 没给成本的档可按输出 token 量对同模型实测档等比例折算，表中标“估算”（估算行只会被淘汰，不会淘汰实测配置）。12 月 19 日曾这样估算 Gemini Helium 四档（high $2.22、medium $1.01、low $0.32、minimal $0.25）；12 月 20 日 AA 给出实测值（$2.28 / $0.91 / $0.21 / $0.15），已替换，目前页面没有估算行。</li>
+      <li><b>自选模型：</b>性价比榜可以取消勾选模型，支配关系和边际成本只在勾选的模型之间计算；选择只存在本机浏览器里，点“全选”或“恢复全部”即可还原。</li>
+      <li><b>Gemini 价格：</b>Carbon 12 月 1 日起为 $4 / $20，Neon 为 $3 / $15，Helium 与被它取代的 Hydrogen 同为 $1.50 / $7.50（每百万 token）。Gemini 4 Argon 在 v5.1 下 AA 尚未给分，本页暂移出。</li>
+      <li><b>指数改版：</b>12 月 19 日 AA 智能指数从 v5.0.2 升到 v5.1：FrontierPhysics 取代 CritPt v2（占 10%），AutomationBench‑AA 升到 1.5，GDP.pdf 升到 v1.1（改为智能体方式答题），各类权重不变；分数平均降约 3 分，与此前版本不可比。耗时口径也变了：现在是“单任务耗时（分钟）”和“首个答案 token 延迟（秒）”，不再是此前的“完整响应秒数”。</li>
+      <li><b>开源标签：</b>Kimi K3.1 Pro 按 AA 的“开源权重模型前三名”页面标注，DeepSeek V4.1 Flash 1214 按 DeepSeek 官方发布说明（权重在 Hugging Face）标注，Mistral 5 Flash / Nano、Muse Glimmer 1.5 按 Startrise 模型发布追踪页标注，其余只按已知信息标注，未标注不等于闭源。</li>
+      <li><b>本版未收录：</b>Arena 人类盲测榜（没能取到最新的官方完整榜单）。</li>
+      <li><b>局限：</b>只覆盖文本类大模型；综合指数会掩盖专项差异（中文写作、长文档、多模态等）；AA 升级 v5.1 后还有不少模型未重测，暂不在榜上。</li>
+      <li><b>利益相关：</b>本页由 Claude Opus 5.5 生成，榜首 Claude Fable 5.2 也是 Anthropic 的模型。所有分数照搬第三方页面，未作调整。</li>
+    </ul>
+    <h3>原始链接</h3>
+    <ul class="plain src">
+      <li><a href="https://artificialanalysis.ai/leaderboards/models" target="_blank" rel="noopener">Artificial Analysis · LLM Leaderboard</a></li>
+      <li><a href="https://artificialanalysis.ai/zh/providers/openai" target="_blank" rel="noopener">AA · OpenAI 各模型各档位</a></li>
+      <li><a href="https://artificialanalysis.ai/zh/providers/anthropic" target="_blank" rel="noopener">AA · Anthropic 各模型各档位</a></li>
+      <li><a href="https://artificialanalysis.ai/zh/providers/google" target="_blank" rel="noopener">AA · Google 各模型各档位</a></li>
+      <li><a href="https://artificialanalysis.ai/articles/artificial-analysis-intelligence-index-v5-1" target="_blank" rel="noopener">AA · 智能指数 v5.1 发布说明</a></li>
+      <li><a href="https://artificialanalysis.ai/models/gemini-helium" target="_blank" rel="noopener">AA · Gemini Helium 模型页</a></li>
+      <li><a href="https://9to5google.com/2026/12/18/gemini-helium/" target="_blank" rel="noopener">9to5Google · Gemini Helium 发布</a></li>
+      <li><a href="https://www.startrise.io/models/" target="_blank" rel="noopener">Startrise · 模型发布追踪（Mistral 5 Flash / Nano）</a></li>
+      <li><a href="https://artificialanalysis.ai/models/gpt-6-3-astra" target="_blank" rel="noopener">AA · GPT‑6.3 Astra 模型页</a></li>
+      <li><a href="https://community.openai.com/t/introducing-gpt-6-3-astra-with-stronger-coding-native-audio-and-video-understanding-and-persistent-mode/1429732" target="_blank" rel="noopener">OpenAI · GPT‑6.3 Astra 发布公告</a></li>
+      <li><a href="https://openai.com/index/introducing-gpt-6-3-astra/" target="_blank" rel="noopener">OpenAI · GPT‑6.3 Astra 官方介绍（含 3 倍用量）</a></li>
+      <li><a href="https://api-docs.deepseek.com/news/news261214" target="_blank" rel="noopener">DeepSeek · V4.1‑Flash‑1214 发布说明</a></li>
+      <li><a href="https://www.eesel.ai/blog/meta-muse-ember-1-1-pricing" target="_blank" rel="noopener">eesel · Muse Ember 1.1 价格与免费期</a></li>
+      <li><a href="https://www.marktechpost.com/2026/11/17/openai-gpt-6-2-astra-sol-release/" target="_blank" rel="noopener">MarkTechPost · GPT‑6.2 Astra 与 Sol 发布</a></li>
+      <li><a href="https://thenextweb.com/news/inkling-2-mini-thinking-machines-looped-open-weights-laptop" target="_blank" rel="noopener">The Next Web · Inkling 2 Mini 发布</a></li>
+      <li><a href="https://9to5google.com/2026/11/18/gemini-4-neon-announcement/" target="_blank" rel="noopener">9to5Google · Gemini 4 Neon 发布</a></li>
+      <li><a href="https://letsdatascience.com/news/google-rolls-out-gemini-4-carbon-to-general-public-9b41bcb4" target="_blank" rel="noopener">Let's Data Science · Gemini 4 Carbon 全面开放与价格</a></li>
+      <li><a href="https://officechai.com/ai/gemini-4-hydrogen-artificial-analysis-intelligence-index/" target="_blank" rel="noopener">OfficeChai · Gemini 4 Hydrogen 的 AA 成绩</a></li>
+      <li><a href="https://www.anthropic.com/claude-fable-and-mythos-5-2" target="_blank" rel="noopener">Anthropic · Claude Fable 5.2 与 Mythos 5.2 发布说明</a></li>
+    </ul>
+  </section>
+</main>
+<div class="wrap"><footer>数据抓取于 2026‑12‑20。榜单变化很快，重要决策前请以原始链接的最新数字为准。</footer></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const E=["nr","minimal","low","medium","high","xhigh","max","one"];
+const EL={nr:"无推理",minimal:"minimal",low:"low",medium:"medium",high:"high",xhigh:"xhigh",max:"max",one:"单一配置"};
+// [name, maker, openWeights, region, flag, {effort:[score,cost,minutesPerTask,firstAnswerSec,"est"(可选：成本为估算)]}]
+const M=[
+ ["Claude Fable 5.2","Anthropic",0,"","",{low:[51,3.74,7,8.3],medium:[54,4.61,8.4,9.9],high:[58,11,18.6,22],xhigh:[59,18.26,30.3,72.8],max:[62,32.63,51.2,253.8]}],
+ ["GPT-6.3 Astra","OpenAI",0,"","",{low:[39,0.41,1.3,2.2],medium:[54,1.2,3,3.2],high:[58,2.39,5.1,12.4],xhigh:[59,3.37,7.3,39.3],max:[61,8.06,16.2,150.7]}],
+ ["Gemini 4 Neon","Google",0,"","",{low:[39,1.02,3.5,14.2],medium:[51,2.18,7.8,18.7],high:[57,4.39,14.1,26.9],xhigh:[59,7.52,20.9,52.1]}],
+ ["Claude Opus 5.5","Anthropic",0,"","",{low:[32,1.16,3.6,5.1],medium:[45,2.91,8.2,11.9],high:[48,4.17,11.3,24.3],xhigh:[54,7.4,18.8,76],max:[55,12.22,28.8,356.8]}],
+ ["Gemini 4 Carbon","Google",0,"","",{low:[50,8.01,20.6,7.2],medium:[53,7.53,22.3,24.2],high:[55,8.8,25.8,64.7]}],
+ ["Gemini Helium","Google",0,"","",{minimal:[21,0.15,0.8,2.2],low:[25,0.21,1,2.8],medium:[40,0.91,2.9,6.2],high:[50,2.28,6.4,12.9],xhigh:[55,3.8,10.8,25.9]}],
+ ["GPT-6.2 Sol","OpenAI",0,"","",{low:[36,0.22,2.3,1.7],medium:[48,0.47,4.5,3.1],high:[51,0.65,6.2,13.5],xhigh:[52,0.73,7.3,42.5],max:[54,1.14,11.7,107.9]}],
+ ["Claude Sonnet 5.5","Anthropic",0,"","",{low:[23,0.63,3.4,4.4],medium:[28,0.94,4.7,5.3],high:[38,1.98,8.5,8.9],xhigh:[46,4.96,18.1,27.5],max:[52,12.25,38.9,261.5]}],
+ ["Gemini 4 Hydrogen","Google",0,"","",{low:[22,0.41,1.5,6.2],medium:[36,0.9,4.2,11.1],high:[47,2.17,9.1,16.9],xhigh:[50,3.61,14.4,37.3]}],
+ ["GPT-6.1 Terra","OpenAI",0,"","",{nr:[28,0.27,3.7,2.2],low:[25,0.0783,1.8,3.1],medium:[34,0.2,4.5,6.4],high:[38,0.31,6.4,14],xhigh:[41,0.46,9.8,43.2],max:[47,1.08,21.1,247.3]}],
+ ["Muse Wonder Full","Meta",0,"","",{max:[46,null,null,null]}],
+ ["Kimi K3.1 Pro","月之暗面",1,"cn","",{one:[43,4.59,null,150.9]}],
+ ["MiniMax-M4","MiniMax",0,"cn","",{max:[43,1.91,null,118.2]}],
+ ["Muse Wonder","Meta",0,"","",{max:[40,7.83,null,23]}],
+ ["Qwen4 Max","阿里",0,"cn","",{one:[39,3.72,null,73.8]}],
+ ["DeepSeek V4.1 Flash (1214)","DeepSeek",1,"cn","",{max:[38,0.97,null,28]}],
+ ["GLM-5.4","智谱 Z.ai",0,"cn","",{max:[37,6.62,null,32.5]}],
+ ["Muse Ember 1.1","Meta",0,"","",{max:[37,0.0882,null,13.6]}],
+ ["Mistral 5 Flash","Mistral",1,"","",{max:[37,0.99,null,44]}],
+ ["Step 5","阶跃星辰",0,"cn","",{one:[36,1.93,null,28.8]}],
+ ["Amazon Ergo","Amazon",1,"","",{one:[35,2.12,null,16.9]}],
+ ["Claude Haiku 5.5","Anthropic",0,"","",{low:[17,0.18,2.9,5.6],medium:[22,0.46,5.1,8.5],high:[26,0.84,7.9,19.1],xhigh:[31,1.33,11.4,46.1],max:[34,2.28,18.2,176]}],
+ ["Grok 4.7","SpaceXAI",0,"","",{xhigh:[34,14.89,null,46.2]}],
+ ["Mistral 5 Nano","Mistral",1,"","",{max:[33,0.56,null,24.6]}],
+ ["Tencent Hy4","腾讯",0,"cn","",{one:[32,1.19,null,65.1]}],
+ ["Muse Glimmer 1.5","Meta",1,"","",{xhigh:[31,null,null,null]}],
+ ["Ling 3.2 Flash","蚂蚁 InclusionAI",1,"cn","",{one:[29,1.05,null,31.2]}],
+ ["ERNIE 5.5 Flash Preview","百度",0,"cn","",{one:[29,1.29,null,10.2]}],
+ ["Inkling 2 Small","Thinking Machines",0,"","",{one:[28,1.37,null,32.3]}],
+ ["MiMo-V2.6-Pro","小米",1,"cn","",{one:[27,0.32,null,37.3]}],
+ ["GLM-5.3-Flash","智谱 Z.ai",1,"cn","",{max:[26,0.81,null,78.4]}],
+ ["Mistral Large 4","Mistral",0,"","",{high:[24,2.77,null,32.2]}],
+ ["GPT-6 Luna","OpenAI",0,"","",{nr:[9,0.16,2.3,1.9],low:[9,0.0048,0.5,2.1],medium:[16,0.0524,3.3,4.9],high:[19,0.11,5.4,9],xhigh:[21,0.16,7.1,15.9],max:[24,0.27,10.7,64.2]}],
+ ["Qwen4 35B A3B","阿里",1,"cn","",{xhigh:[24,0.71,null,40.5]}],
+ ["Solar Mini 4.5","Upstage",0,"","",{one:[23,1.16,null,23.7]}],
+ ["Tencent Hy4 Flash","腾讯",0,"cn","",{one:[22,0.0675,null,33.9]}],
+ ["Inkling 2 Mini","Thinking Machines",1,"","",{one:[19,0.71,null,73.6]}],
+ ["Beam 1.0","Reflection",0,"","",{one:[15,0.41,null,5.8]}],
+ ["Nemotron 3.5 Super VL","NVIDIA",1,"","",{one:[13,0.87,null,9.4]}],
+ ["Command A+","Cohere",0,"","",{one:[6,0,null,15.8]}],
+ ["North Mini Code","Cohere",0,"","",{one:[3,0,null,49.6]}]
+];
+const num=v=>typeof v==="string"?parseFloat(v):v;
+const best=m=>Math.max(...Object.values(m[5]).map(v=>num(v[0])).filter(x=>!isNaN(x)));
+const fmt=c=>c==null?"—":c===0?"≈$0":"$"+(c<0.01?c.toFixed(4):c<0.1?c.toFixed(3):c.toFixed(2));
+const sec=s=>s==null?"—":s<90?s.toFixed(0)+" 秒":(s/60).toFixed(1)+" 分钟";
+const mins=m=>m==null?"—":m<1?(m*60).toFixed(0)+" 秒":m.toFixed(1)+" 分钟";
+const show=(id,on)=>{$(id).style.display=on?"":"none"};
+function chips(id,cb){document.querySelectorAll("#"+id+" button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#"+id+" button").forEach(x=>x.setAttribute("aria-pressed","false"));b.setAttribute("aria-pressed","true");cb(b.dataset)})}
+const VN={"Anthropic":"Claude（Anthropic）","OpenAI":"GPT（OpenAI）","Google":"Gemini（Google）"};
+const vname=v=>VN[v]||v;
+const MAJOR=["Anthropic","OpenAI","Google"];
+function vendorList(maxByVendor){
+  const vs=Object.keys(maxByVendor);
+  return MAJOR.filter(v=>vs.includes(v)).concat(vs.filter(v=>!MAJOR.includes(v)).sort((a,b)=>maxByVendor[b]-maxByVendor[a]));
+}
+function chipHtml(list,sel){return `<button aria-pressed="${sel==="all"}" data-v="all">全部</button>`+list.map(v=>`<button aria-pressed="${v===sel}" data-v="${v}">${vname(v)}</button>`).join("")}
+
+// ---------- 能力榜 ----------
+const CAP={v:"all"};
+const capMax={};M.forEach(m=>{capMax[m[1]]=Math.max(capMax[m[1]]||0,best(m))});
+const capVendors=vendorList(capMax);
+function renderCap(){
+  show("capNote",CAP.v==="all");
+  let rows=M.filter(m=>CAP.v==="all"||m[1]===CAP.v);
+  rows=rows.sort((a,b)=>best(b)-best(a));
+  let h=`<thead><tr><th>#</th><th>模型</th><th>最高分</th>${E.map(e=>`<th style="text-align:center">${EL[e]}</th>`).join("")}</tr></thead><tbody>`;
+  rows.forEach((m,i)=>{const b=best(m);
+    h+=`<tr><td class="rank num">${i+1}</td><td><div class="mname">${m[0]}${m[2]?'<span class="tag">开源权重</span>':''}${m[4]==="unavail"?'<span class="warn">未公开发售</span>':''}</div><div class="maker">${m[1]}</div></td><td><div class="num score" style="font-size:20px;font-weight:700">${b}</div><div class="bar"><i style="width:${b/62*100}%"></i></div></td>`;
+    E.forEach(e=>{const v=m[5][e];
+      h+=v?`<td class="eff${num(v[0])===b?' best':''}" data-l="${EL[e]}"><div class="s num"><span>${v[0]}</span></div><div class="c num">${fmt(v[1])}${v[4]==="est"?'<span class="maker">（估算）</span>':''}</div><div class="c2 num">${v[3]==null?"—":"首答 "+sec(v[3])}</div></td>`:`<td class="eff na">—</td>`;});
+    h+=`</tr>`;});
+  $("capTable").innerHTML=h+"</tbody>";
+}
+$("capVendor").innerHTML=chipHtml(capVendors,CAP.v);
+renderCap();
+chips("capVendor",d=>{CAP.v=d.v;renderCap()});
+
+// ---------- 性价比榜 ----------
+const R=[];M.forEach(m=>{Object.entries(m[5]).forEach(([e,v])=>{if(typeof v[0]==="number"&&v[1]!=null&&v[1]>0)R.push({m:m[0],mk:m[1],open:m[2],e,s:v[0],c:v[1],t:v[2],f:v[3],one:Object.keys(m[5]).length===1,u:m[4]==="unavail",est:v[4]==="est"})})});
+const lbl=r=>`${r.m}${r.one?"":" <span class='maker'>"+EL[r.e]+"</span>"}${r.est?" <span class='maker'>（成本估算）</span>":""}`;
+const domBy=(r,pool)=>pool.filter(o=>o!==r&&!o.u&&!o.est&&o.s>=r.s&&o.c<=r.c&&(o.s>r.s||o.c<r.c));
+const cheapest=ds=>ds.slice().sort((a,b)=>a.c-b.c||b.s-a.s)[0];
+// evaluate within a pool: sets r.alt (cheapest dominator) and r.mc (marginal cost for front rows)
+function evalPool(pool){
+  pool.forEach(r=>{const ds=domBy(r,pool);r.alt=ds.length?cheapest(ds):null;r.mc=null});
+  const fr=pool.filter(r=>!r.alt&&!r.u&&!r.est).sort((a,b)=>a.c-b.c);
+  fr.forEach((r,i)=>{r.mc=i?(r.c-fr[i-1].c)/(r.s-fr[i-1].s):null;r.prev=i?fr[i-1]:null});
+  return fr;
+}
+const PICKS={
+ "Anthropic":[["最划算的强档","Fable 5.2 high","58 分，$11.00，单任务约 19 分钟，首答约 22 秒。Opus 5.5 max（55 分，$12.22）被它支配。"],["要最强","Fable 5.2 max","62 分，$32.63，首答约 4.2 分钟，全榜最高分。比 high 多 4 分，成本约 3 倍；xhigh（59 分，$18.26）在两者之间。"],["日常默认","Fable 5.2 low / medium","51–54 分，$3.74–4.61，首答约 8–10 秒。Opus 5.5 high / xhigh、Sonnet 5.5 xhigh / max 都被这两档支配。"],["省钱中档","Opus 5.5 medium / Sonnet 5.5 high","45 分 $2.91 / 38 分 $1.98，首答约 9–12 秒。"],["批量轻活","Haiku 5.5 low / medium / high 或 Opus 5.5 low","Haiku 17–26 分，$0.18–0.84；要 32 分用 Opus 5.5 low（$1.16，首答约 5 秒），Haiku xhigh（31 分，$1.33）被它支配。"],["不建议（被支配）","Opus 5.5 high / xhigh / max；Sonnet 5.5 xhigh / max；Haiku 5.5 xhigh / max","Opus 5.5 max（55 分 $12.22）不如 Fable 5.2 high；Sonnet 5.5 max（52 分 $12.25）不如 Fable 5.2 medium（54 分 $4.61）；Haiku max 被 Sonnet 5.5 high 支配。"],["全市场看","只有 Fable 5.2 max 在全市场前沿上","其余档位都被 GPT‑6.3 Astra 或 GPT‑6.2 Sol 以同分、更低成本覆盖，例如 Fable 5.2 high（58 分 $11.00）对 Astra high（58 分 $2.39）。"]],
+ "OpenAI":[["要最强","GPT-6.3 Astra max","61 分，$8.06，首答约 2.5 分钟，单任务约 16 分钟；只比 Fable 5.2 max 低 1 分，成本约 1/4。"],["要更强、要省","GPT-6.3 Astra high / xhigh","58–59 分，$2.39–3.37，首答约 13–39 秒。比 max 少 2–3 分，成本不到一半。"],["日常默认","GPT-6.2 Sol medium / high / xhigh / max","48–54 分，$0.47–1.14；Sol max（54 分 $1.14）比 Astra medium（54 分 $1.20）还便宜，但首答要约 1.8 分钟；要快选 Astra medium（首答约 3 秒）。"],["批量轻活","GPT-6.1 Terra low / medium / high","25–38 分，$0.08–0.31；极低成本用 GPT‑6 Luna low（9 分，$0.005）或 medium（16 分，$0.05）。"],["不建议（被支配）","GPT-6.3 Astra medium；GPT-6.1 Terra max / 无推理；GPT-6 Luna high / xhigh / max / 无推理","Astra medium 被 Sol max 支配（同 54 分，贵 6 美分）；Terra max（47 分 $1.08）被 Sol medium（48 分 $0.47）支配；Luna 高档被 Terra low（25 分 $0.08）支配。"]],
+ "Google":[["要最强","Gemini 4 Neon xhigh / high","59 分 $7.52 / 57 分 $4.39，首答约 27–52 秒。high 低 2 分、便宜约 42%。"],["新主力","Gemini Helium xhigh","55 分，$3.80，首答约 26 秒；12 月 18 日发布，取代 Hydrogen，价格同为每百万 token $1.50 / $7.50。Carbon high（55 分 $8.80）被它支配。"],["便宜","Gemini 4 Neon medium / Helium medium / Helium low","51 分 $2.18 / 40 分 $0.91 / 25 分 $0.21，首答约 3–19 秒；极低成本用 Helium minimal（21 分，$0.15）。"],["不建议（被支配）","Gemini 4 Carbon 全部档位；Helium high；Hydrogen xhigh / low；Neon low","Carbon high / medium 被 Helium xhigh 支配；Helium high（50 分 $2.28）、Carbon low、Hydrogen xhigh 被 Neon medium（51 分 $2.18）支配；Neon low（39 分 $1.02）被 Helium medium 支配，Hydrogen low 被 Helium low 支配。"],["全市场看","Google 仍没有配置进入全市场前沿","Neon xhigh / high、Helium xhigh 分别被 GPT‑6.3 Astra xhigh（59 分 $3.37）、high（58 分 $2.39）支配；Helium 低档被 GPT‑6.1 Terra low、腾讯 Hy4 Flash 以更低成本覆盖。"]]
+};
+const VAL={v:"all",hide:false};
+const valMax={};R.forEach(r=>{valMax[r.mk]=Math.max(valMax[r.mk]||0,r.s)});
+const valVendors=vendorList(valMax);
+// ---------- 自选模型 ----------
+const EX=new Set();
+const valModelNames=[...new Set(R.map(r=>r.m))];
+try{JSON.parse(localStorage.getItem("valExcl")||"[]").forEach(n=>{if(valModelNames.includes(n))EX.add(n)})}catch(e){}
+const saveEX=()=>{try{localStorage.setItem("valExcl",JSON.stringify([...EX]))}catch(e){}};
+const mkOf=n=>R.find(r=>r.m===n).mk;
+const pickNames=()=>valModelNames.filter(n=>VAL.v==="all"||mkOf(n)===VAL.v);
+const vendorExcluded=()=>[...EX].some(n=>mkOf(n)===VAL.v);
+function updPickCount(){const ns=pickNames();const k=ns.filter(n=>!EX.has(n)).length;$("valPickCount").textContent=k===ns.length?"全部 "+ns.length+" 个":"已选 "+k+" / "+ns.length;}
+function renderPicker(){
+  const ns=pickNames();
+  $("valModels").innerHTML=ns.map(n=>`<label><input type="checkbox" data-n="${n}"${EX.has(n)?"":" checked"}>${n}</label>`).join("");
+  $("valModels").querySelectorAll("input").forEach(c=>c.onchange=()=>{c.checked?EX.delete(c.dataset.n):EX.add(c.dataset.n);saveEX();updPickCount();renderVal()});
+  updPickCount();
+}
+function updExclNote(){
+  const ns=(VAL.v==="all"?valModelNames:pickNames()).filter(n=>EX.has(n));const el=$("valExclNote");
+  if(!ns.length){el.style.display="none";return}
+  el.style.display="";
+  el.innerHTML=`已去掉 ${ns.length} 个模型（${ns.join("、")}），前沿和“更优替代”按剩下的重新计算；按全部模型写的推荐和说明文字先隐藏。<a href="#" id="valReset">恢复全部</a>`;
+  $("valReset").onclick=e=>{e.preventDefault();ns.forEach(n=>EX.delete(n));saveEX();renderPicker();renderVal()};
+}
+$("valAll").onclick=()=>{pickNames().forEach(n=>EX.delete(n));saveEX();renderPicker();renderVal()};
+$("valNone").onclick=()=>{pickNames().forEach(n=>EX.add(n));saveEX();renderPicker();renderVal()};
+function renderVal(){
+  let rows,h;
+  if(VAL.v==="all"){
+    const gpool=R.filter(r=>!EX.has(r.m));evalPool(gpool);
+    rows=gpool.filter(r=>!VAL.hide||!r.alt).sort((a,b)=>b.s-a.s||a.c-b.c);
+    h=`<thead><tr><th>#</th><th>配置</th><th>分数</th><th>单任务成本</th><th>单任务耗时</th><th>首个答案延迟</th><th>状态</th><th>每多 1 分边际成本 / 更优替代</th></tr></thead><tbody>`+
+    rows.map((r,i)=>{r.galt=r.alt;r.gmc=r.mc;r.gprev=r.prev;const info=r.galt?`${lbl(r.galt)} <span class="maker">${r.galt.mk}</span> · ${r.galt.s} 分 · ${fmt(r.galt.c)} <span class="maker" style="color:var(--warn)">（本档贵 ${(r.c/r.galt.c).toFixed(1)} 倍）</span>`:r.u?'<span class="maker">未公开发售，仅供参考；不参与淘汰其他配置</span>':r.est?'<span class="maker">成本为估算，仅供参考；不参与淘汰其他配置</span>':(r.gmc==null?'<span class="maker">全市场最低价起点</span>':`<span class="x num" style="font-size:17px">$${r.gmc.toFixed(r.gmc<0.01?4:3)}</span> <span class="maker">/分（相对 ${lbl(r.gprev)}）</span>`);
+      return `<tr${r.galt?' style="opacity:.62"':''}><td class="rank num">${i+1}</td><td><div class="mname">${lbl(r)}${r.open?'<span class="tag">开源权重</span>':''}${r.u?'<span class="warn">未公开发售</span>':''}</div><div class="maker">${r.mk}</div></td><td class="num score" style="font-size:19px;font-weight:700">${r.s}</td><td class="num" data-l="单任务成本">${fmt(r.c)}</td><td class="num" data-l="单任务耗时">${mins(r.t)}</td><td class="num" data-l="首答延迟">${sec(r.f)}</td><td class="vs">${r.galt?'<span class="warn">被支配</span>':r.u?'<span class="warn">参考</span>':r.est?'<span class="warn">估算</span>':'<span class="tag">前沿</span>'}</td><td class="vi">${info}</td></tr>`}).join("")+"</tbody>";
+    $("valPicks").innerHTML="";
+    $("valNote").style.display=EX.size?"none":"";
+  }else{
+    const pool=R.filter(r=>r.mk===VAL.v&&!EX.has(r.m));
+    // evaluate within vendor using separate fields
+    pool.forEach(r=>{const ds=domBy(r,pool);r.valt=ds.length?cheapest(ds):null});
+    const fr=pool.filter(r=>!r.valt&&!r.u&&!r.est).sort((a,b)=>a.c-b.c);
+    rows=pool.filter(r=>!VAL.hide||!r.valt).sort((a,b)=>b.s-a.s||a.c-b.c);
+    h=`<thead><tr><th>#</th><th>配置</th><th>分数</th><th>单任务成本</th><th>单任务耗时</th><th>首个答案延迟</th><th>状态</th><th>每多 1 分边际成本 / 更优的自家替代</th></tr></thead><tbody>`+
+    rows.map((r,ri)=>{let info;if((r.u||r.est)&&!r.valt){info=r.est?'<span class="maker">成本为估算，仅供参考；不参与淘汰其他配置</span>':'<span class="maker">未公开发售，仅供参考；不参与淘汰其他配置</span>'}else if(!r.valt){const i=fr.indexOf(r);const pv=fr[i-1];info=pv?`<span class="x num" style="font-size:17px">$${((r.c-pv.c)/(r.s-pv.s)).toFixed(3)}</span> <span class="maker">/分（相对 ${lbl(pv)}）</span>`:'<span class="maker">本厂最低价起点</span>'}
+      else info=`${lbl(r.valt)} · ${r.valt.s} 分 · ${fmt(r.valt.c)} <span class="maker" style="color:var(--warn)">（本档贵 ${(r.c/r.valt.c).toFixed(1)} 倍）</span>`;
+      return `<tr${r.valt?' style="opacity:.62"':''}><td class="rank num">${ri+1}</td><td class="mname">${lbl(r)}${r.u?'<span class="warn">未公开发售</span>':''}</td><td class="num score" style="font-size:19px;font-weight:700">${r.s}</td><td class="num" data-l="单任务成本">${fmt(r.c)}</td><td class="num" data-l="单任务耗时">${mins(r.t)}</td><td class="num" data-l="首答延迟">${sec(r.f)}</td><td class="vs">${r.valt?'<span class="warn">被自家支配</span>':r.est?'<span class="warn">估算</span>':r.u?'<span class="warn">参考</span>':'<span class="tag">前沿</span>'}</td><td class="vi">${info}</td></tr>`}).join("")+"</tbody>";
+    $("valPicks").innerHTML=vendorExcluded()?"":(PICKS[VAL.v]||[]).map(x=>`<div class="pick"><b>${x[0]}：${x[1]}</b><p>${x[2]}</p></div>`).join("");
+    $("valNote").style.display="none";
+  }
+  if(!rows.length)h=h.replace("</tbody>",'<tr><td colspan="8" class="maker" style="padding:16px">没有勾选的模型。点上面“自选模型”勾选几个，或点“全选”。</td></tr></tbody>');
+  $("valTable").innerHTML=h;
+  updExclNote();
+}
+$("valVendor").innerHTML=chipHtml(valVendors,VAL.v);
+renderPicker();
+renderVal();
+chips("valVendor",d=>{VAL.v=d.v;renderPicker();renderVal()});
+$("valHide").onclick=()=>{VAL.hide=!VAL.hide;$("valHide").setAttribute("aria-pressed",VAL.hide);$("valHide").textContent=VAL.hide?"显示全部配置":"隐藏被支配的配置";renderVal()};
+
+
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav.tabs button").forEach(x=>x.setAttribute("aria-selected","false"));
+  b.setAttribute("aria-selected","true");
+  document.querySelectorAll("main section").forEach(s=>s.hidden=s.id!==b.dataset.tab);window.scrollTo(0,0);});
+</script>
+</body>
+</html>
