@@ -1,31 +1,18 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <!--
-=== 给任何 AI 的维护说明（更新本页时先读这里）===
-本页是单个自包含 HTML 文件，所有数据都写在下方 <script> 里，无需后端。
+=== 维护说明 ===
+本页是单个自包含 HTML 文件，所有数据都在下方 <script> 的 const M=[...] 里，无需后端或构建。
+数据来源、收录规则、指标口径、性价比算法和每期更新步骤见仓库里的《排名依据.md》：
+https://github.com/Ace2025001/model-ranking/blob/main/排名依据.md
 
-一、数据从哪里取（只用 Artificial Analysis，简称 AA；不用浏览器，直接抓网页）
-  1. 总榜（每个模型只显示最高档）：https://artificialanalysis.ai/leaderboards/models
-  2. 三大厂商全部档位（分数、单任务成本、单任务耗时、首个答案延迟）：
-     https://artificialanalysis.ai/zh/providers/anthropic
-     https://artificialanalysis.ai/zh/providers/openai
-     https://artificialanalysis.ai/zh/providers/google
-  3. 再搜索一次“近几天新发布的大模型”，确认有没有新模型；AA 没给分的只写进“说明”页的新模型动态表，标“未收录”。
-
-二、要改的地方
-  1. 数组 const M=[ ... ]：每行格式
-     ["模型名","厂商",是否开源权重(1/0),"cn"(中国)或"","",{档位:[分数,单任务成本美元,单任务耗时分钟,首答延迟秒]}]
-     档位键只能是 nr(无推理) minimal low medium high xhigh max one(单一配置)。
-     AA 未测但厂商提供的档位写 ["未测",null,null,null]；没有的数据写 null。
-     AA 有分数但没给单任务成本的档，可按 AA 给的输出 token 量，对同模型有实测成本的档等比例折算，数组第 5 项写 "est"（页面显示“估算”；估算行会被淘汰，但不淘汰别的配置），并在“口径”里写明。
-     忽略 Fast / Flex / Ultrafast 等服务等级行和 AI Studio / Vertex 重复行（取 AI Studio）。
-  2. 不在 AA 总榜上的模型删掉；新出现的有分数模型按分数插入。
-  3. 文字：页首日期、<title>、页脚日期；能力榜顶部可展开说明框 <details id="capNews">：
-     <summary> 里写一行本期摘要（“12 月 X 日：”+ 最重要的一两件事，手机上也只占一两行），
-     展开部分放“本期变化”全文（旧的改成“上期变化”，只保留一段上期）和“口径提醒”；
-     能力榜下方 <details id="capNote">“中国 vs 国际”：summary 一句结论，展开部分放全文；PICKS 对象里各厂商推荐文字中的分数和价格；“说明”页的新模型动态表。
-  4. 性价比（帕累托支配）由脚本自动计算，不需要手改。
-三、规则：只用简体中文；不编造数字；AA 没有的数据写“未测”或“—”；被支配的配置也要保留并标注。
+M 数组每行格式：
+  ["模型名","厂商",是否开源权重(1/0),"cn"(中国厂商)或"","unavail"(未公开发售)或"",{档位:[分数,单任务成本美元,单任务耗时分钟,首答延迟秒]}]
+  档位键：nr(无推理) minimal low medium high xhigh max one(单一配置)；未测写 ["未测",null,null,null]；缺数据写 null；
+  成本为估算时在该档数组末尾加 "est"。
+每期要改的文字：<title>、页首/页脚日期、<details id="capNews">（summary 一行摘要 + 展开里的本期/上期变化）、
+<details id="capNote">（中国 vs 国际）、脚本里 PICKS 的分数价格、“说明”页的新模型动态表和口径。
+性价比前沿和支配关系由脚本自动计算，不要手改。
 -->
 <head>
 <meta charset="utf-8">
@@ -242,6 +229,7 @@ tr.dom{opacity:.62}
  .pickgrid{grid-template-columns:1fr}
  .pick{padding:12px 14px}
 }
+footer a{color:var(--court-2)}
 </style>
 </head>
 <body>
@@ -349,7 +337,7 @@ tr.dom{opacity:.62}
       <li><b>开源标签：</b>Kimi K3.1 Pro 按 AA 的“开源权重模型前三名”页面标注，DeepSeek V4.1 Flash 1214 按 DeepSeek 官方发布说明（权重在 Hugging Face）标注，Mistral 5 Flash / Nano、Muse Glimmer 1.5 按 Startrise 模型发布追踪页标注，其余只按已知信息标注，未标注不等于闭源。</li>
       <li><b>本版未收录：</b>Arena 人类盲测榜（没能取到最新的官方完整榜单）。</li>
       <li><b>局限：</b>只覆盖文本类大模型；综合指数会掩盖专项差异（中文写作、长文档、多模态等）；AA 升级 v5.1 后还有不少模型未重测，暂不在榜上。</li>
-      <li><b>利益相关：</b>本页由 Claude Opus 5.5 生成，榜首 Claude Fable 5.2 也是 Anthropic 的模型。所有分数照搬第三方页面，未作调整。</li>
+      <li><b>披露：</b>本页的数据整理和文字借助 AI 完成；所有分数和成本照搬 Artificial Analysis 等第三方页面，未作调整。完整方法见 <a href="https://github.com/Ace2025001/model-ranking/blob/main/排名依据.md" target="_blank" rel="noopener">排名依据</a>。</li>
     </ul>
     <h3>原始链接</h3>
     <ul class="plain src">
@@ -375,7 +363,7 @@ tr.dom{opacity:.62}
     </ul>
   </section>
 </main>
-<div class="wrap"><footer>数据抓取于 2026‑12‑20。榜单变化很快，重要决策前请以原始链接的最新数字为准。</footer></div>
+<div class="wrap"><footer>数据抓取于 2026‑12‑20。数据来自 Artificial Analysis，版权归原方所有；榜单变化很快，重要决策前请以原始链接的最新数字为准。 · <a href="https://github.com/Ace2025001/model-ranking" target="_blank" rel="noopener">GitHub 源码</a> · <a href="https://github.com/Ace2025001/model-ranking/blob/main/排名依据.md" target="_blank" rel="noopener">排名依据</a></footer></div>
 
 <script>
 const $=id=>document.getElementById(id);
