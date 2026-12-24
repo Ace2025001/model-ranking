@@ -17,7 +17,7 @@
 
 完整说明见 **[排名依据](排名依据.md)**：数据来源、收录规则、指标含义、性价比算法，以及每期如何更新。简要来说：
 
-- 分数：[Artificial Analysis](https://artificialanalysis.ai/)（AA）智能指数，目前为 v5.1 版，与 v5.0 及更早版本不可直接比较。
+- 分数：[Artificial Analysis](https://artificialanalysis.ai/)（AA）智能指数，目前为 v5.1.1 版，与 v5.0 及更早版本不可直接比较。
 - 成本：AA 实测的按量计费 API 单任务成本（美元）；耗时为单任务耗时和首个答案延迟。
 - 各档位数据取自 AA 的模型总榜和 Anthropic / OpenAI / Google 服务商页。AA 未测的写“未测”，没有的数据写“—”，不做编造或修正。
 - 数据版权归 Artificial Analysis 及各原始来源所有，本项目只做整理和展示。重要决策前请以原始页面的最新数字为准。
